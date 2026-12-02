@@ -3,6 +3,8 @@
 //
 //   node scripts/create-coupon.js <CÓDIGO> [--uses 40] [--levels A1,A2] [--expires 2026-12-31] [--write]
 //   node scripts/create-coupon.js <CÓDIGO> --disable --write
+//   Muestra gratis (1 lección por nivel, no el nivel completo):
+//   node scripts/create-coupon.js <CÓDIGO> --sample A1:A1_meeting_people,A2:A2_describing_people --uses 1000 --write
 
 const admin = require("firebase-admin");
 
@@ -29,7 +31,12 @@ const db = admin.firestore();
   const data = flag("disable")
     ? { active: false }
     : {
-        levels: option("levels", "A1,A2").split(","),
+        ...(option("sample")
+          ? {
+              type: "sample",
+              lessons: Object.fromEntries(option("sample").split(",").map((pair) => pair.split(":"))),
+            }
+          : { levels: option("levels", "A1,A2").split(",") }),
         maxUses: Number(option("uses", 40)),
         active: true,
         ...(option("expires") && {

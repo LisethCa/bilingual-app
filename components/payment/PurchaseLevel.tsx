@@ -22,6 +22,7 @@ interface PurchaseLevelProps {
   levelId: LevelId;
   onClose: () => void;
   onPurchased?: (levelId: LevelId) => void;
+  onFreeLessons?: (freeLessons: Record<string, string[]>) => void;
   lessonsTotal?: number;
   readingsTotal?: number;
 }
@@ -40,6 +41,7 @@ export default function PurchaseLevel({
   levelId,
   onClose,
   onPurchased,
+  onFreeLessons,
   lessonsTotal,
   readingsTotal,
 }: PurchaseLevelProps) {
@@ -49,6 +51,7 @@ export default function PurchaseLevel({
   const [couponResult, setCouponResult] = useState<PurchaseResult | null>(
     null,
   );
+  const [freeLessons, setFreeLessons] = useState<Record<string, string[]> | null>(null);
   const { user } = useAuth();
 
   // Trae el precio desde el backend (también lo despierta si está dormido en Render)
@@ -161,7 +164,21 @@ export default function PurchaseLevel({
         throw new Error(errorData.error || "No se pudo aplicar el cupón");
       }
 
-      setCouponResult({ type: "success", levelId });
+      const data = await response.json().catch(() => ({}));
+      if (data.sample) {
+        setFreeLessons(data.freeLessons || {});
+        setCouponResult({
+          type: "success",
+          levelId,
+          sampleLessons:
+            data.freeLessonTitles ||
+            Object.fromEntries(
+              Object.entries(data.freeLessons || {}).map(([lvl, ids]: [string, any]) => [lvl, ids[0]]),
+            ),
+        });
+      } else {
+        setCouponResult({ type: "success", levelId });
+      }
     } catch (error: any) {
       setCouponResult({
         type: "error",
@@ -178,7 +195,8 @@ export default function PurchaseLevel({
     const succeeded = couponResult?.type === "success";
     setCouponResult(null);
     if (succeeded) {
-      onPurchased?.(levelId);
+      if (freeLessons) onFreeLessons?.(freeLessons);
+      else onPurchased?.(levelId);
       onClose();
     }
   };

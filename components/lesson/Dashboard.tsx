@@ -61,6 +61,8 @@ interface ProgressData {
   level?: string;
   unlockedLevels?: string[];
   purchasedLevels: { [key: string]: boolean };
+  // lecciones de muestra desbloqueadas con cupón gratis, por nivel
+  freeLessons?: Record<string, string[]>;
   levelCompletedAt?: Record<string, unknown>;
   completedMissions?: Record<string, string[]>;
   completedLessons?: Record<string, boolean>;
@@ -111,6 +113,24 @@ export default function Dashboard() {
   });
 
   const [modulesData, setModulesData] = useState<any[]>([]);
+  // títulos de las lecciones de muestra (cupón gratis) para mostrarlos en el botón
+  const [freeLessonTitles, setFreeLessonTitles] = useState<Record<string, string>>({});
+  const freeLessonKey = Object.values(progress.freeLessons || {}).flat().join(",");
+  useEffect(() => {
+    if (!freeLessonKey) return;
+    let cancelled = false;
+    Promise.all(
+      freeLessonKey.split(",").map(async (id) => {
+        const snap = await getDoc(doc(db, "lessons", id)).catch(() => null);
+        return [id, (snap?.data()?.title as string) || ""] as const;
+      }),
+    ).then((pairs) => {
+      if (!cancelled) setFreeLessonTitles(Object.fromEntries(pairs));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [freeLessonKey]);
   const [readings, setReadings] = useState<{ id: string; unitId: string }[]>(
     [],
   );
@@ -266,6 +286,7 @@ export default function Dashboard() {
         completedLessons: userProgress.completedLessons || {},
         completedReadings: userProgress.completedReadings || {},
         purchasedLevels: userProgress.purchasedLevels || {},
+        freeLessons: userProgress.freeLessons || {},
         levelCompletedAt: userProgress.levelCompletedAt || {},
         earnedBadges: userProgress.earnedBadges || {},
         // antes no se copiaba: la pantalla mostraba siempre "1 días de racha"
@@ -692,6 +713,9 @@ export default function Dashboard() {
           const completedCount = stats.lessonsDone + stats.readingsDone;
 
           const hasAccess = progress.purchasedLevels?.[level.id];
+          const freeLessonIds = hasAccess
+            ? []
+            : progress.freeLessons?.[level.id] || [];
 
           const progressPercentage = stats.progress * 100;
 
@@ -753,6 +777,24 @@ export default function Dashboard() {
                 </TouchableOpacity>
               ) : (
                 <>
+                  {freeLessonIds.map((lessonId) => (
+                    <TouchableOpacity
+                      key={lessonId}
+                      onPress={() => router.push(`/lesson/${lessonId}`)}
+                      style={[styles.levelButton, styles.freeLessonButton]}
+                    >
+                      <Text style={styles.buttonText}>
+                        {progress.completedLessons?.[lessonId]
+                          ? "🎁 Repasar lección gratis"
+                          : "🎁 Probar lección gratis"}
+                      </Text>
+                      {freeLessonTitles[lessonId] && (
+                        <Text style={styles.freeLessonTitle}>
+                          {freeLessonTitles[lessonId]}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  ))}
                   {suggestNext && (
                     <Text style={styles.nextLevelHint}>
                       🎉 ¡Ya casi terminás {previous.id}! Seguí con {level.id}.
@@ -778,6 +820,17 @@ export default function Dashboard() {
                   lessonsTotal={stats.lessonsTotal}
                   readingsTotal={stats.readingsTotal}
                   onClose={() => setSelectedLevel(null)}
+                  onFreeLessons={(granted) =>
+                    setProgress((prev) => {
+                      const merged = { ...(prev.freeLessons || {}) };
+                      Object.entries(granted).forEach(([lvl, ids]) => {
+                        merged[lvl] = Array.from(
+                          new Set([...(merged[lvl] || []), ...ids]),
+                        );
+                      });
+                      return { ...prev, freeLessons: merged };
+                    })
+                  }
                   onPurchased={(purchasedId) =>
                     setProgress((prev) => ({
                       ...prev,
@@ -1355,6 +1408,16 @@ const styles = StyleSheet.create({
   },
   lockedButton: {
     backgroundColor: "#6c757d",
+  },
+  freeLessonTitle: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    marginTop: 2,
+    opacity: 0.9,
+  },
+  freeLessonButton: {
+    backgroundColor: "#4CAF50",
+    marginBottom: 8,
   },
   purchasedBadge: {
     color: "#2E7D32",
