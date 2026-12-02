@@ -12,7 +12,7 @@ import {
 } from "react-native";
 
 export type PurchaseResult =
-  | { type: "success"; levelId: string }
+  | { type: "success"; levelId: string; sampleLessons?: Record<string, string> }
   | { type: "error"; message: string };
 
 interface PurchaseResultModalProps {
@@ -174,12 +174,20 @@ export default function PurchaseResultModal({
           </View>
 
           <Text style={styles.title}>
-            {isSuccess ? "¡Nivel desbloqueado!" : "No se pudo completar"}
+            {!isSuccess
+              ? "No se pudo completar"
+              : result.sampleLessons
+                ? "¡Lecciones gratis desbloqueadas!"
+                : "¡Nivel desbloqueado!"}
           </Text>
           <Text style={styles.message}>
-            {result.type === "success"
-              ? `Ya tienes acceso completo al nivel ${result.levelId}. ¡A aprender!`
-              : result.message}
+            {result.type !== "success"
+              ? result.message
+              : result.sampleLessons
+                ? `Puedes hacer gratis: ${Object.entries(result.sampleLessons)
+                    .map(([lvl, title]) => `"${title}" (${lvl})`)
+                    .join(" y ")}. Entra con el botón 🎁 en la tarjeta de cada nivel.`
+                : `Ya tienes acceso completo al nivel ${result.levelId}. ¡A aprender!`}
           </Text>
 
           <Pressable
